@@ -12,6 +12,10 @@ export interface SimState {
    *  are drawn up the gradient toward active zones. */
   pheromone: Float32Array;
 
+  /** Pre-rendered backdrop: sky gradient above the initial surface, dark
+   *  excavated-earth below. Blitted each frame; the dark half shows through
+   *  wherever the soil mask has been dug away, so tunnels read as tunnels. */
+  bgCanvas: HTMLCanvasElement | null;
   /** Binary opaque-white soil mask (white = SOIL|GRAIN, transparent = AIR). */
   soilCanvas: HTMLCanvasElement | null;
   soilCtx: CanvasRenderingContext2D | null;
@@ -32,6 +36,7 @@ export interface SimState {
 export const state: SimState = {
   grid: new Uint8Array(0),
   pheromone: new Float32Array(0),
+  bgCanvas: null,
   soilCanvas: null,
   soilCtx: null,
   gradientCanvas: null,

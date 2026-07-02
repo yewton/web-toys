@@ -19,12 +19,10 @@ const SURFACE_Y = INITIAL_SURFACE_ROW * VOXEL_SIZE;
 function renderNormal(ctx: CanvasRenderingContext2D): void {
   flushMask(); // fold all soil changes since the last frame into the mask once
 
-  // Paint the excavated interior first: below the surface, wherever no soil
-  // mask covers it, this dark earth shows through as the visible tunnel. The
-  // sky above stays the page background. Without this, air tunnels and soil
-  // read as nearly the same colour and the nest is invisible.
-  ctx.fillStyle = '#2b1e12';
-  ctx.fillRect(0, SURFACE_Y, WIDTH, HEIGHT - SURFACE_Y);
+  // Backdrop: sky above the surface, dark excavated earth below. Wherever the
+  // soil mask has been dug away, this dark earth shows through as the visible
+  // tunnel — without it, air and soil read as nearly the same colour.
+  if (state.bgCanvas) ctx.drawImage(state.bgCanvas, 0, 0);
 
   const { gradientCanvas, compositeCanvas, compositeCtx, soilCanvas } = state;
   if (gradientCanvas && compositeCanvas && compositeCtx && soilCanvas) {
@@ -90,6 +88,21 @@ export function initSimulation(): void {
   cCanvas.height = HEIGHT;
   state.compositeCanvas = cCanvas;
   state.compositeCtx = cCanvas.getContext('2d')!;
+
+  // Static backdrop, rendered once: a soft sky fading to the surface, then the
+  // dark earth interior that shows through excavated tunnels.
+  const bg = document.createElement('canvas');
+  bg.width = WIDTH;
+  bg.height = HEIGHT;
+  const bgCtx = bg.getContext('2d')!;
+  const sky = bgCtx.createLinearGradient(0, 0, 0, SURFACE_Y);
+  sky.addColorStop(0, '#eaf6ff');
+  sky.addColorStop(1, '#cfe8fb');
+  bgCtx.fillStyle = sky;
+  bgCtx.fillRect(0, 0, WIDTH, SURFACE_Y);
+  bgCtx.fillStyle = '#2b1e12';
+  bgCtx.fillRect(0, SURFACE_Y, WIDTH, HEIGHT - SURFACE_Y);
+  state.bgCanvas = bg;
 
   const sCanvas = document.createElement('canvas');
   sCanvas.width = WIDTH;
