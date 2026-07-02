@@ -1,7 +1,7 @@
 import { WIDTH, HEIGHT, VOXEL_SIZE } from './constants';
 import { state } from './state';
 import { Ant } from './Ant';
-import { resetGrid, stepGravity, evaporatePheromone, syncSoilMaskAll } from './grid';
+import { resetGrid, stepGravity, evaporatePheromone, syncSoilMaskAll, flushMask } from './grid';
 import { INITIAL_SURFACE_ROW } from './metrics';
 import { rng } from './rng';
 import { drawDebugFrame, drawDebugOverlay } from './debugView';
@@ -14,7 +14,18 @@ function physicsStep(): void {
   evaporatePheromone();
 }
 
+const SURFACE_Y = INITIAL_SURFACE_ROW * VOXEL_SIZE;
+
 function renderNormal(ctx: CanvasRenderingContext2D): void {
+  flushMask(); // fold all soil changes since the last frame into the mask once
+
+  // Paint the excavated interior first: below the surface, wherever no soil
+  // mask covers it, this dark earth shows through as the visible tunnel. The
+  // sky above stays the page background. Without this, air tunnels and soil
+  // read as nearly the same colour and the nest is invisible.
+  ctx.fillStyle = '#2b1e12';
+  ctx.fillRect(0, SURFACE_Y, WIDTH, HEIGHT - SURFACE_Y);
+
   const { gradientCanvas, compositeCanvas, compositeCtx, soilCanvas } = state;
   if (gradientCanvas && compositeCanvas && compositeCtx && soilCanvas) {
     // Compose mask × gradient into the scratch canvas, then blit. `source-in`
@@ -67,10 +78,9 @@ export function initSimulation(): void {
   gCanvas.width = WIDTH;
   gCanvas.height = HEIGHT;
   const gCtx = gCanvas.getContext('2d')!;
-  const surfaceY = INITIAL_SURFACE_ROW * VOXEL_SIZE;
-  const gradient = gCtx.createLinearGradient(0, surfaceY, 0, HEIGHT);
-  gradient.addColorStop(0, 'rgba(0, 180, 255, 0.35)');
-  gradient.addColorStop(1, 'rgba(0, 120, 230, 0.45)');
+  const gradient = gCtx.createLinearGradient(0, SURFACE_Y, 0, HEIGHT);
+  gradient.addColorStop(0, 'rgba(150, 104, 62, 0.98)');
+  gradient.addColorStop(1, 'rgba(96, 66, 40, 0.98)');
   gCtx.fillStyle = gradient;
   gCtx.fillRect(0, 0, WIDTH, HEIGHT);
   state.gradientCanvas = gCanvas;

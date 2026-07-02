@@ -33,6 +33,13 @@ import { rng } from './rng';
 // ─── Active-set physics driver ────────────────────────────────────────────────
 let _active = new Set<number>();
 
+// Region of the soil mask that has diverged from the grid since the last flush.
+// Grid mutations (dig/drop/CA) only widen this rect; the actual canvas redraw is
+// deferred to `flushMask()`, called once per rendered frame. Without this, every
+// bite would repaint the canvas mid-simulation — the dominant cost when advancing
+// thousands of steps between renders.
+let _maskDirty: ChangedRect;
+
 interface ChangedRect {
   minVx: number;
   maxVx: number;
@@ -89,6 +96,7 @@ export function resetGrid(): void {
   state.grid = new Uint8Array(GRID_WIDTH * GRID_HEIGHT);
   state.pheromone = new Float32Array(GRID_WIDTH * GRID_HEIGHT);
   _active = new Set<number>();
+  _maskDirty = newChangedRect();
 
   const airRows = Math.round(GRID_HEIGHT * INITIAL_AIR_FRACTION);
   for (let vy = airRows; vy < GRID_HEIGHT; vy++) {
@@ -149,23 +157,32 @@ export function digCircle(cx: number, cy: number, radius: number): number {
     }
     return false;
   }, changed);
-  if (dug > 0) syncMaskRegion(changed);
+  if (dug > 0) widenMaskDirty(changed);
   return dug;
 }
 
-/** Deposit loose grains (AIR → GRAIN) in a pixel circle. Returns count placed. */
-export function dropGrains(cx: number, cy: number, radius: number): number {
+/**
+ * Deposit loose grains (AIR → GRAIN) in a pixel circle, up to `maxCells` of
+ * them. Returns the count placed. The cap is what keeps deposition volume-
+ * conserving: an ant passes its remaining carry as the budget so it can never
+ * place more soil than it is holding.
+ */
+export function dropGrains(cx: number, cy: number, radius: number, maxCells = Infinity): number {
+  if (maxCells <= 0) return 0;
+  let budget = maxCells;
   const changed = newChangedRect();
   const placed = applyToVoxelCircle(cx, cy, radius, (vx, vy) => {
+    if (budget <= 0) return false;
     const i = vy * GRID_WIDTH + vx;
     if (state.grid[i] === AIR) {
       state.grid[i] = GRAIN;
       markAround(vx, vy);
+      budget--;
       return true;
     }
     return false;
   }, changed);
-  if (placed > 0) syncMaskRegion(changed);
+  if (placed > 0) widenMaskDirty(changed);
   return placed;
 }
 
@@ -207,7 +224,7 @@ export function stepGravity(): void {
     if (v === GRAIN) settleGrain(vx, vy, dirty);
     else if (v === SOIL) collapseIfUnsupportedSoil(vx, vy, dirty);
   }
-  if (dirty.maxVx >= 0) syncMaskRegion(dirty);
+  if (dirty.maxVx >= 0) widenMaskDirty(dirty);
 }
 
 function settleGrain(vx: number, vy: number, dirty: ChangedRect): void {
@@ -294,6 +311,22 @@ const VOXEL_MASK_RADIUS = VOXEL_SIZE * 0.9;
 
 export function syncSoilMaskAll(): void {
   syncMaskRegion({ minVx: 0, maxVx: GRID_WIDTH - 1, minVy: 0, maxVy: GRID_HEIGHT - 1 });
+  _maskDirty = newChangedRect();
+}
+
+/** Merge a changed rect into the pending mask-dirty region (no canvas work). */
+function widenMaskDirty(rect: ChangedRect): void {
+  if (rect.maxVx < rect.minVx) return;
+  widen(_maskDirty, rect.minVx, rect.minVy);
+  widen(_maskDirty, rect.maxVx, rect.maxVy);
+}
+
+/** Repaint the accumulated dirty region of the soil mask and clear it. Called
+ *  once per rendered frame — the only point at which the mask touches canvas. */
+export function flushMask(): void {
+  if (_maskDirty.maxVx < _maskDirty.minVx) return;
+  syncMaskRegion(_maskDirty);
+  _maskDirty = newChangedRect();
 }
 
 function syncMaskRegion(rect: ChangedRect): void {

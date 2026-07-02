@@ -43,7 +43,7 @@ export const GRAIN = 2; // loose grain in flight; falls/settles under the gravit
  * No behaviour rule may reference it — ants and grains must decide everything
  * from local sensing, so that "surface" and "mound" remain emergent.
  */
-export const INITIAL_AIR_FRACTION = 0.12;
+export const INITIAL_AIR_FRACTION = 0.18;
 
 // ─── Ant body-scale constants (pixels, independent of VOXEL_SIZE) ─────────────
 /** Base walking speed, px/step. */
@@ -62,8 +62,40 @@ export const DROP_GRAIN_RADIUS_PX = 1.5;
 export const MIN_VOXEL_SIZE_FOR_GRID_LINES = 3;
 
 // ─── Ant carrying capacity ────────────────────────────────────────────────────
-/** Voxels an ant accumulates before it stops digging and heads out to dump. */
-export const CARRY_CAPACITY = 12;
+/** Voxels an ant accumulates before it stops digging and heads out to dump.
+ *  Large enough that one digging trip carves a long descending tunnel before
+ *  the ant turns back — small values make ants scrape only the surface. */
+export const CARRY_CAPACITY = 60;
+/** Steps a carrier will search for the surface before giving up and dumping in
+ *  place (reinforcing a wall). Prevents carriers deadlocking in sealed tunnels. */
+export const CARRY_TIMEOUT = 800;
+
+// ─── Digging / geotaxis / trail-following (all local) ─────────────────────────
+/** Baseline probability an ant bites *fresh* soil with no pheromone cue. Kept
+ *  low so ants rarely start a brand-new pit; almost all digging happens where a
+ *  tunnel already exists. This is what makes a few deep tunnels self-organise
+ *  instead of 50 ants each scraping their own shallow hole. */
+export const DIG_BASE_PROB = 0.04;
+/** How strongly local dig-pheromone raises the dig probability — the
+ *  autocatalytic term. Large, so an existing dig face is far more attractive to
+ *  extend than blank soil is to breach (tunnels lengthen and branch). */
+export const DIG_PH_GAIN = 10.0;
+/** Dig probability floor when boxed in on three sides (dead-end) so ants push
+ *  a tunnel through instead of rattling in a cul-de-sac. */
+export const DIG_DEADEND_PROB = 0.5;
+/** Downward steering applied to explorers each step — geotaxis from the gravity
+ *  vector, not an absolute depth rule. Gentle, so tunnels wander as they sink. */
+export const GEOTAXIS_DOWN = 0.06;
+/** Upward steering applied to carriers — they climb against gravity to get the
+ *  soil out. Also purely the gravity vector. */
+export const CARRY_UP_BIAS = 0.12;
+/** How strongly explorers turn up the dig-pheromone gradient toward active
+ *  faces (trail following). Strong, so ants funnel into existing tunnel mouths
+ *  and travel back down to the deep face rather than wandering off to dig anew. */
+export const PHEROMONE_ATTRACT = 0.35;
+/** Upward probe (px) a carrier uses to recognise "open sky above me" and dump.
+ *  Distinguishes the surface from a tunnel ceiling using only local sensing. */
+export const SURFACE_SKY_PROBE_PX = 12;
 
 // ─── Local sensing thresholds (NOT absolute coordinates) ──────────────────────
 /** Air fraction within the local sample disc above which an ant treats the
@@ -84,15 +116,19 @@ export const OPEN_SPACE_SAMPLE_RADIUS_PX = 10;
  */
 export const COHESION_MAX_ISOLATION = 1;
 /** Probability a resting grain slides diagonally when blocked below — sets the
- *  mound angle of repose. Lower → steeper piles, higher → flatter spread. */
-export const REPOSE_SLIDE_PROB = 0.5;
+ *  mound angle of repose. Lower → steeper piles that settle fast; higher →
+ *  flatter but the grains keep avalanching (large active set, slow). */
+export const REPOSE_SLIDE_PROB = 0.4;
 
 // ─── Pheromone ────────────────────────────────────────────────────────────────
-/** Evaporation factor applied to every pheromone cell each step. */
-export const PHEROMONE_DECAY = 0.997;
+/** Evaporation factor applied to every pheromone cell each step. Fast enough
+ *  that only recently-worked faces stay marked — a sharp gradient toward the
+ *  active dig front — instead of the whole excavated region saturating to the
+ *  cap and going flat (which erases the signal ants steer by). */
+export const PHEROMONE_DECAY = 0.99;
 /** Deposited at a dig face each bite — the autocatalytic "dig here" marker that
  *  attracts more diggers, so tunnels lengthen and branch (stigmergy). */
-export const PHEROMONE_DEPOSIT_DIG = 0.02;
+export const PHEROMONE_DEPOSIT_DIG = 0.06;
 /** Deposited along a carrier's outbound path — a weaker trail explorers follow
  *  back toward the active dig zone. */
 export const PHEROMONE_DEPOSIT_TRAIL = 0.005;

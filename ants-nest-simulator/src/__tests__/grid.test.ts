@@ -81,6 +81,14 @@ describe('dig & drop', () => {
     expect(() => digCircle(0, 0, 10)).not.toThrow();
     expect(() => digCircle(GRID_WIDTH * VOXEL_SIZE, GRID_HEIGHT * VOXEL_SIZE, 10)).not.toThrow();
   });
+
+  it('dropGrains never places more than the maxCells budget', () => {
+    // A radius-1.5 circle covers several voxels, but a carrier holding 2 must
+    // only ever place 2 — otherwise deposition would create soil from nothing.
+    const placed = dropGrains(30, 4, 1.5, 2);
+    expect(placed).toBeLessThanOrEqual(2);
+    expect(placed).toBeGreaterThan(0);
+  });
 });
 
 describe('gravity automaton', () => {
