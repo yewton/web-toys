@@ -14,8 +14,7 @@ Omit for text changes, dependency updates, and other mechanically verifiable cha
 > [!IMPORTANT]
 > Delete this entire section if the PR does **not** touch `ants-nest-simulator/` or `tests/ant-nest-*`. When it does, every item below must be checked before requesting review — CI does not run these.
 
-- [ ] `npx playwright test ant-nest-evolution` was run locally (5 timestamped screenshots in `tests/screenshots/evolution-*.png`)
-- [ ] Reviewed all 5 screenshots: clear horizontal surface line, gradual tunnel growth, no instantaneous bursts of dug-out space
-- [ ] No regression in ant behavior: no top-edge stacking (`y<5`), no surface ants stuck rotating in place, balanced left↔right surface distribution
-- [ ] `npx playwright test ant-nest-regression` 300k-step run passes (or, if a known threshold is loosened, the change is justified in the PR description)
-- [ ] (Optional) `npm run test:visual` LLM-evaluation passes for spot-check
+- [ ] `npx playwright test ant-nest-evolution` was run locally (timestamped screenshots in `tests/screenshots/evolution-*.png`)
+- [ ] Reviewed the screenshots: tunnels excavated underground and a surface mound form, growing gradually over time (no instantaneous bursts)
+- [ ] `npx playwright test ant-nest-visual` passes (deterministic acceptance: soil conserved, tunnels + connected cavity + mound)
+- [ ] `npx playwright test ant-nest-regression` passes on seeds 42/1/7 (exact soil conservation + no whole-substrate collapse; if a threshold is loosened, justify it in the description)

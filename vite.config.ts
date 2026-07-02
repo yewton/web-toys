@@ -28,6 +28,9 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'node',
     include: ['**/src/__tests__/**/*.test.ts'],
+    // Nested git worktrees under .claude/ carry their own copies of these tests;
+    // they are scratch branches, not part of this tree's suite.
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
     reporters: ['default', 'junit'],
     outputFile: { junit: 'test-results/junit.xml' },
     coverage: {
