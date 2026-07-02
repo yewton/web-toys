@@ -55,15 +55,19 @@ CI runs in this order: `npm audit` → `typecheck` → `npm test --coverage` →
 
 ### ants-nest-simulator
 
-- **`state.ts`** — singleton holding all mutable simulation state: `grids` (3D voxel array, sized `GRID_WIDTH × GRID_HEIGHT × DEPTH`), `pheromone` (per-voxel `Float32Array` per layer), `soilCtxs` (one full-resolution canvas 2D context per Z layer for rendering soil), `ants` array, and slider values
-- **`grid.ts`** — all grid read/write functions. Public API takes **pixel** coordinates; the voxel conversion happens inside. `digGel` / `fillDirt` / `dropDirtInside` return the number of voxels changed so callers can conserve dug volume. `dropDirt(x, y, z, amount)` consumes that count to stack a mound near the ant
-- **`Ant.ts`** — `Ant` class with `update()` (simulation logic) and `draw()` (canvas rendering) methods. Tracks `carryAmount` in voxel units, hands it back to `dropDirt` on deposit (volume conservation)
-- **`simulation.ts`** — core render loop. Composites the layered grid back-to-front to create a depth effect; initializes grids at voxel resolution. Exposes `advanceSimulation()` as `window.__antSimAdvance` so Playwright tests can advance the simulation instantly without rAF. Removing this exposure will break visual tests
-- **`debugView.ts`** — debug overlay. Voxel boundary lines are drawn only when `VOXEL_SIZE >= MIN_VOXEL_SIZE_FOR_GRID_LINES` (currently `3`) — finer grids are too dense to read
+A **2D** cross-section (single layer — no z/DEPTH). Structure is emergent from
+local rules + a gravity CA; there are deliberately **no absolute-coordinate
+rules** (no `GROUND_LEVEL`/`PROTECTED_DEPTH`/mound-height behaviour). Cross-file
+facts worth knowing:
 
-Voxel grid cell values: `0` = air, `1` = soil (diggable — single voxel type covering both the original substrate and ant-deposited material), `3` = protected zone (not diggable). `soilCanvases` are per-layer binary opaque-white **masks** (encoding "is there soil here?"). Color comes from a shared y-axis `gradientCanvas` and is applied at render time by `source-in` compositing mask × gradient into `compositeCanvas`. Because every soil pixel — original substrate, ant mound, redeposited tunnel fill — takes its color from the same gradient sampled at its own y, all deposits blend seamlessly with the surrounding substrate. `soilFillStyle()` returns `'#fff'`; it's only used when adding to the mask.
+- **Cell states** (`grid.ts`): `AIR=0`, `SOIL=1` (stable substrate + settled deposits), `GRAIN=2` (loose, falling). No protected type. Grid is a flat `Uint8Array` (`vy*GRID_WIDTH+vx`); public API takes **pixel** coords.
+- **Gravity/cohesion automaton** lives in `grid.ts`, driven by an *active set*: only cells that (or whose neighbour) changed are processed, so a settled nest is free per frame. `stepGravity()` runs each physics step.
+- **Mass conservation is an invariant**: `digCircle` removes N and the ant's `carryAmount += N`; `dropGrains(..., maxCells)` places at most the ant's carry so it can never create soil. `soilCount + Σ carryAmount` is constant — the regression tests assert this exactly, so any change that breaks it will fail there.
+- **Mask repaint is deferred** (`grid.ts`): dig/drop/CA only widen a dirty rect; `flushMask()` repaints the soil-mask canvas **once per rendered frame** (called from `renderNormal`). Repainting per bite instead is ~37× slower when advancing many steps between renders — do not move canvas work back into the mutators.
+- **Determinism**: all randomness goes through `rng.ts` (never `Math.random`). `?seed=<n>` / `__antSimSetSeed(n)` fix the stream. `main.ts` also exposes `__antSimAdvance`, `__antSimState`, `__antSimMetrics` on `window` for the Playwright tests — removing these breaks the visual suite.
+- **Rendering** (`simulation.ts` / `Normal` view): a static backdrop (sky / dark earth) is drawn first; the soil mask × earthy y-gradient composite is drawn over it, so dug-away cells show the dark earth as tunnels. `debugView.ts` colours cells by state + pheromone + sensors.
 
-`VOXEL_SIZE` is a pure internal-resolution dial (allowed: `2`, `4`; default `2`). Body-scale constants in `constants.ts` (`DIG_RADIUS_PX`, `DIG_REACH_PX`, `DROP_GRAIN_RADIUS_PX`, `DROP_JITTER_PX`) are pixel-anchored — they describe the ant, not the grid. Changing `VOXEL_SIZE` only changes how grainy the substrate feels; the volume-conservation invariant (`carryAmount` in / `dropDirt` out) holds at every size. The UI selector writes to `localStorage` (`antSim.voxelSize`) and reloads the page so `constants.ts` reads the new value.
+`VOXEL_SIZE` is a pure resolution dial (allowed `2`, `4`; default `2`). Body-scale constants in `constants.ts` are pixel-anchored (describe the ant, not the grid). The UI selector writes `localStorage` (`antSim.voxelSize`) and reloads so `constants.ts` re-reads it.
 
 ### solitaire-cascade
 
@@ -76,7 +80,7 @@ Voxel grid cell values: `0` = air, `1` = soil (diggable — single voxel type co
 
 Tests live in `src/__tests__/*.test.ts` inside each app directory. The test environment is `node` (no DOM).
 
-**Canvas mock pattern** — functions that call `CanvasRenderingContext2D` methods are tested by injecting a minimal no-op object into `state.soilCtxs` (for grid functions) or by passing a mock ctx directly to `draw()`:
+**Canvas mock pattern** — functions that call `CanvasRenderingContext2D` methods are tested either by leaving `state.soilCtx = null` (the soil-mask sync is then a no-op, so `grid.ts` runs pure-data in node) or by passing a mock ctx directly to `draw()`:
 
 ```ts
 function makeCanvasCtx(): CanvasRenderingContext2D {
@@ -89,18 +93,20 @@ function makeCanvasCtx(): CanvasRenderingContext2D {
 
 ## Visual E2E Tests (ants-nest-simulator)
 
-Three Playwright tests live in `tests/`:
+Three Playwright tests live in `tests/`. All are **deterministic** (fixed seed
+via `?seed=`) and **metric-based** — the old flaky LLM PASS/FAIL gate is gone.
+Each stops the rAF loop (`simulationSpeed = 0`) and steps only via
+`__antSimAdvance`, so the seed reproduces:
 
-| Test file | Steps | Purpose |
-|---|---|---|
-| `ant-nest-visual.spec.ts` | 30,000 | Verifies a nest-like structure forms (tunnels + dirt mound) via LLM evaluation |
-| `ant-nest-regression.spec.ts` | 300,000 | Regression guard: asserts surface-ant mean X stays within ±100 of center; no top-edge stacking |
-| `ant-nest-evolution.spec.ts` | 25,000 | Captures 5 timestamped screenshots (5k/10k/15k/20k/25k) for time-series visual review |
+| Test file | Purpose |
+|---|---|
+| `ant-nest-visual.spec.ts` | Acceptance (seed 42): soil conserved, tunnels + connected cavity + mound; saves a screenshot |
+| `ant-nest-regression.spec.ts` | Seeds 42/1/7: **exact soil conservation** + no-collapse + structure present; dumps metrics to `tests/results/` |
+| `ant-nest-evolution.spec.ts` | Time-series screenshots for human review (`APPROACH_LABEL`, `SEED`) |
 
-- Port defaults to **5173**; set `PORT=5174` to avoid conflicts with a running dev server
+- Port defaults to **5173**; set `PORT=5174` to reuse a running dev server
 - Screenshots are saved to `tests/screenshots/` (in `.gitignore`)
-- `ant-nest-visual.spec.ts` requires `claude` CLI in PATH; the other two do not
-- `__antSimAdvance(n)` and `__antSimState` are exposed on `window` by `main.ts` for test use
+- `__antSimAdvance(n)`, `__antSimState`, `__antSimMetrics()`, `__antSimSetSeed(n)` are exposed on `window` by `main.ts` for test use
 
 ### Mandatory pre-PR check (ants-nest-simulator changes)
 
