@@ -2,6 +2,8 @@ import './style.css';
 import { WIDTH, HEIGHT, VOXEL_SIZE, VOXEL_SIZE_STORAGE_KEY, ALLOWED_VOXEL_SIZES } from './constants';
 import { state, type ViewMode } from './state';
 import { initSimulation, startLoop, advanceSimulation } from './simulation';
+import { setSeed } from './rng';
+import { computeMetrics } from './metrics';
 import { toggleLegend, hitTestLegend } from './debugView';
 
 const canvas = document.getElementById('simCanvas') as HTMLCanvasElement;
@@ -55,7 +57,6 @@ document.querySelectorAll<HTMLElement>('[data-voxel-size]').forEach((btn) => {
 });
 
 const HIGHLIGHT_RADIUS = 15;
-
 canvas.addEventListener('click', (e) => {
   const rect = canvas.getBoundingClientRect();
   const cx = (e.clientX - rect.left) * (WIDTH / rect.width);
@@ -72,11 +73,24 @@ canvas.addEventListener('click', (e) => {
     const d = Math.hypot(ant.drawX - cx, ant.drawY - cy);
     if (d < closestDist) { closestDist = d; closest = ant; }
   }
-
   state.highlightedAnt = closest === state.highlightedAnt ? null : closest;
 });
+
+// Deterministic runs: `?seed=<n>` fixes the RNG stream before the world is
+// built, so a test (or an A/B comparison) reproduces byte-identical metrics.
+const seedParam = new URLSearchParams(location.search).get('seed');
+if (seedParam !== null && seedParam !== '') {
+  const n = parseInt(seedParam, 10);
+  if (!Number.isNaN(n)) setSeed(n);
+}
 
 initSimulation();
 startLoop(canvas);
 
-Object.assign(window, { __antSimAdvance: advanceSimulation, __antSimState: state });
+// Test hooks: advance without rAF, read state, force a seed, sample metrics.
+Object.assign(window, {
+  __antSimAdvance: advanceSimulation,
+  __antSimState: state,
+  __antSimSetSeed: (n: number | null) => { setSeed(n); initSimulation(); },
+  __antSimMetrics: computeMetrics,
+});
