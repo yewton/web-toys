@@ -1,0 +1,441 @@
+@import "tailwindcss";
+
+:root {
+  /* ページの地色。敵スプライトは「この色と同じ黒を背景に描かれた絵」を screen 合成して
+     背景を消す（.enemy-sprite 参照）ので、#arena の背景と必ず同じ値であること。 */
+  --page-bg: #0a0a0b;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--page-bg);
+  -webkit-tap-highlight-color: transparent;
+  /* 連打をダブルタップズームと誤認させない（メニューのスクロールは許可） */
+  touch-action: manipulation;
+}
+
+/* 連打ゾーン（敵・アイテム）はジェスチャーを一切受け付けない＝ズーム暴発を防ぐ */
+#arena {
+  touch-action: none;
+  /* isolation + 不透明な地色で、敵スプライトの screen 合成先をこの要素に固定する。
+     どちらか一方でも欠けると合成先が透明扱いになり、背景の黒が四角く残る。 */
+  isolation: isolate;
+  background-color: var(--page-bg);
+}
+
+/* タイトル画面の背景。原画は「暗い虚空を昇る残り火」で、文字が乗る中央が最も暗くなる
+   ように描いてある。それでも可読性を生成物の明るさに委ねたくないので、暗いスクリムを
+   重ねて本文とのコントラストを確保する。
+   縦長の原画なので、横長のビューポートでは上下が切られる。下端に発光があるぶん
+   background-position を下寄せにして、切られても情景が残るようにしている。 */
+#menuScreen {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(10, 10, 11, 0.62) 0%,
+      rgba(10, 10, 11, 0.42) 45%,
+      rgba(10, 10, 11, 0.72) 100%
+    ),
+    url('/inflation-clicker/images/title/bg.webp');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+
+/* ダメージ数値を描くフルスクリーンキャンバス（最前面・クリック透過） */
+#fxCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* 体力ゲージのキャンバス（CSS でサイズを決め、JS が backing store を合わせる） */
+#gaugeCanvas {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+
+/* セーフエリア（ホームインジケータ等）を避けてフッターを必ず見せる */
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+/* 差し替え中のスプライト（ui.ts の setSprite が付け外しする）。
+   <img> は src を変えても新しい画像のデコードが済むまで前の画像を描き続けるので、
+   その間だけ隠して「一つ前の敵・アイテム」が見えないようにする。
+   枠を動かさないよう visibility ではなく opacity で消し、現れるときだけ短く
+   フェードさせて、読み込み待ちが演出に見えるようにしている。
+   セレクタを img 付きにしているのは、.defeated-figure など opacity を持つ
+   単一クラスの指定に後勝ちで打ち勝つため。 */
+img.sprite-loading {
+  opacity: 0;
+}
+.enemy-sprite,
+.item-sprite,
+.defeated-figure {
+  transition: opacity 180ms ease-out;
+}
+
+/* --- 敵と硬化演出 --- */
+/* 注意: transform / opacity は --harden が変わったとき（クリック時）だけ更新する。
+   連続アニメは置かない（モバイルでの再描画コストを避けるため）。 */
+.enemy-figure {
+  --harden: 0;
+  --hit: 0;
+  position: relative;
+  cursor: pointer;
+  /* 敵の表示サイズ。アリーナの高さは「画面高 − ヘッダ − フッタ」なので dvh 側を強めに絞る。
+     リング(::after)が 126% まで広がるぶんの余白もここで見込んでいる。
+     絵文字表示のときも同じ枠を使う（枠が変わるとリングやオーラの位置も動くため）ので、
+     変数に切り出して .enemy-emoji の字面サイズをここから導く。 */
+  --enemy-size: min(60vw, 42dvh, 380px);
+  width: var(--enemy-size);
+  /* 原画は純黒の背景に発光するキャラクター。地色 (--page-bg) と screen 合成すると
+     背景の黒はちょうど地色に一致して消え、発光だけがページに加算される。
+     合成先を固定するのは #arena 側の isolation: isolate。 */
+  mix-blend-mode: screen;
+  /* ヒットのリコイル（縮み＋傾き）は硬いほど弱くなる＝硬化を体感させる */
+  transform: scale(calc(1 + var(--harden) * 0.1 - var(--hit) * 0.1 * (1 - var(--harden) * 0.8)))
+    rotate(calc(var(--hit) * -3deg * (1 - var(--harden) * 0.8)));
+}
+.enemy-sprite {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+}
+/* 絵文字表示。枠は画像と共通なので、字面が枠にほぼ収まる倍率を掛けて中央に置く。
+   1em の字面は実際の絵柄より一回り大きいので 0.78 で詰めている。 */
+.enemy-emoji {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  font-size: calc(var(--enemy-size) * 0.78);
+  line-height: 1;
+}
+/* 硬化オーラ：削れるほど水色の光がキャラ本体に乗る。スプライトが不透明なので
+   「下に敷く」ことができず、上へ重ねる。
+   合成は color-dodge。screen だと黒の背景まで持ち上がって灰色の円盤が浮くが、
+   color-dodge は黒を黒のまま残すのでキャラの発光部だけが焼き込まれる。
+   グラデーションは closest-side でボックスの辺にちょうど alpha 0 で着地させ、
+   スプライト境界に段差を作らない。 */
+.enemy-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: var(--harden);
+  transition: opacity 0.2s ease-out;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(125, 211, 252, 0.3) 0%,
+    rgba(125, 211, 252, 0.17) 48%,
+    rgba(125, 211, 252, 0.05) 78%,
+    rgba(125, 211, 252, 0) 100%
+  );
+}
+/* --- 強化アイテム --- */
+/* アイテムは敵の真上にも出る（アリーナのどこにでも出るうえ、敵は狭い画面ではほぼ全高を占める）。
+   敵と同じ screen 合成にすると光が加算されて敵に溶け、拾えることに気づけない。
+   そこでアイテムは合成せず不透明のまま描き、四角い縁だけを円形マスクでぼかす。
+   原画の背景の黒は地色との差が 4/255 しかないので、ぼかした縁は背景の上では見えない。
+   一方、敵の上では暗い円が穴のように抜けて、拾える物がはっきり浮かび上がる。 */
+.item-sprite {
+  display: block;
+  width: 142px;
+  height: auto;
+  /* 絵の実体は変換時にフレームの 70% へ揃えてあるので、その外側だけをフェードさせる */
+  mask-image: radial-gradient(circle closest-side, #000 72%, transparent 100%);
+  -webkit-user-drag: none;
+}
+/* 絵文字表示。画像の絵の実体（142px の 70% ≒ 100px）と見かけの大きさを揃える。
+   背景が無いので、敵に重なったときは発光の縁取りで拾えることを示す。 */
+.item-emoji {
+  display: block;
+  font-size: 100px;
+  line-height: 1;
+  filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.85));
+}
+
+/* 見た目の切り替え（settings.ts / ui.ts が body に付け外しする）。
+   画像と絵文字の両方を常に用意しておき、どちらを描くかはここだけで決める。 */
+.enemy-emoji,
+.item-emoji,
+.defeated-emoji {
+  display: none;
+}
+body.art-emoji .enemy-sprite,
+body.art-emoji .item-sprite,
+body.art-emoji .defeated-figure {
+  display: none;
+}
+body.art-emoji .enemy-emoji {
+  display: grid;
+}
+body.art-emoji .item-emoji {
+  display: block;
+}
+body.art-emoji .defeated-emoji {
+  display: inline-block;
+}
+/* 絵文字には黒背景が無いので、地色を消すための screen 合成は不要。
+   掛けたままだと暗い色の絵文字（🗿 など）が地色に溶けて薄くなる。 */
+body.art-emoji .enemy-figure {
+  mix-blend-mode: normal;
+}
+/* 絵文字の硬化表現は「塗り直しの要らないもの」だけで作る。
+   200px 超のカラー絵文字はビットマップなので、text-shadow のぼかしや filter を
+   掛けると 1 回の塗りが高くつく。しかもクリックのたびに --hit が 20 段階動いて
+   transform が変わるため、その都度ぼかし直しが走り、連打で描画が追いつかなくなる
+   （Firefox モバイルで確認。<img> はテクスチャの拡縮で済むので画像モードでは出ない）。
+   そこでオーラは絵文字の背面に置いた radial-gradient にし、--harden では opacity
+   だけを動かす。合成器で処理できるので塗り直しが発生しない。 */
+body.art-emoji .enemy-aura {
+  mix-blend-mode: normal;
+  z-index: -1;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(125, 211, 252, 0.5) 0%,
+    rgba(125, 211, 252, 0.22) 45%,
+    rgba(125, 211, 252, 0) 100%
+  );
+}
+/* 同じ理由でヒット時の白フラッシュ（filter: brightness）を外す。1 クリックにつき
+   十数フレーム、絵文字全体を塗り直すことになるため。振動（translate）だけ残す。 */
+body.art-emoji .enemy-figure.hit-vibe {
+  animation: enemyHitVibe 0.15s ease-out;
+}
+
+/* 結晶シェル：硬化度に応じて二重のエネルギーリングが濃く現れる（数値に頼らず硬さを示す） */
+.enemy-figure::before,
+.enemy-figure::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: rgba(125, 243, 255, 0.9);
+  pointer-events: none;
+}
+.enemy-figure::before {
+  width: 104%;
+  height: 104%;
+  border-width: 3px;
+  transform: translate(-50%, -50%);
+  opacity: var(--harden);
+  box-shadow:
+    0 0 14px rgba(125, 243, 255, 0.8),
+    inset 0 0 14px rgba(125, 243, 255, 0.45);
+}
+.enemy-figure::after {
+  width: 126%;
+  height: 126%;
+  border-width: 2px;
+  border-color: rgba(180, 250, 255, 0.7);
+  transform: translate(-50%, -50%);
+  opacity: calc(var(--harden) * var(--harden) * 0.85); /* 終盤ほど一気に濃く */
+  box-shadow: 0 0 10px rgba(125, 243, 255, 0.5);
+}
+/* 撃破：KH 風「ヒットストップ → 5 秒級のスロー＋モーションブラーで吹き飛ぶ」。
+   easing は linear。後半が加速して見えないよう keyframes 自体で等速気味に時間を配分する。 */
+.enemy-figure.defeated {
+  animation: defeatBurst 5s linear forwards;
+  pointer-events: none;
+}
+@keyframes defeatBurst {
+  /* 0〜25%（0〜1.25s）: ヒットストップ。位置は動かさず光って溜める */
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    opacity: 1;
+    filter: brightness(1) blur(0);
+  }
+  3% {
+    transform: translate(0, 0) scale(1.78) rotate(0deg);
+    opacity: 1;
+    filter: brightness(2.9) saturate(1.7) blur(0);
+  }
+  8% {
+    transform: translate(0, 0) scale(1.6) rotate(-6deg);
+    opacity: 1;
+    filter: brightness(2.5) saturate(1.5) blur(0);
+  }
+  25% {
+    transform: translate(0, 0) scale(1.55) rotate(-12deg);
+    opacity: 1;
+    filter: brightness(2) saturate(1.4) blur(0.5px);
+  }
+  /* 25〜88%（1.25〜4.4s）: 画面内をゆっくり斜め上へ漂う */
+  50% {
+    transform: translate(4vw, -9vh) scale(1.3) rotate(110deg);
+    opacity: 1;
+    filter: brightness(1.55) saturate(1.2) blur(2px);
+  }
+  72% {
+    transform: translate(11vw, -24vh) scale(1) rotate(260deg);
+    opacity: 1;
+    filter: brightness(1.25) saturate(1) blur(4px);
+  }
+  88% {
+    transform: translate(20vw, -46vh) scale(0.6) rotate(460deg);
+    opacity: 0.95;
+    filter: brightness(1) blur(7px);
+  }
+  /* 88〜100%（4.4〜5.0s）: ここで一気に画面外へ吹き抜ける */
+  100% {
+    transform: translate(48vw, -120vh) scale(0.12) rotate(820deg);
+    opacity: 0;
+    filter: brightness(0.55) blur(10px);
+  }
+}
+
+/* 撃破時の画面フラッシュ（一瞬だけ白む。スローモーションを際立たせるため少し尾を引く） */
+#killFlash {
+  background: #ffffff;
+  opacity: 0;
+  z-index: 55;
+}
+#killFlash.show {
+  animation: killFlash 0.9s ease-out;
+}
+@keyframes killFlash {
+  0% { opacity: 0; }
+  6% { opacity: 0.85; }
+  22% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+
+/* 撃破スローモーション中の暗転（中央以外を落として演出にフォーカスさせる） */
+#slowMoVeil {
+  background: radial-gradient(ellipse at center, transparent 22%, rgba(0, 0, 0, 0.72) 92%);
+  opacity: 0;
+  z-index: 45;
+  transition: opacity 0.35s ease-out;
+}
+#slowMoVeil.show {
+  opacity: 1;
+  transition: opacity 80ms ease-out;
+}
+
+/* 結果画面に置く「遠くでひっくり返ってピクピクしてる敵」。たまにだけ痙攣する。 */
+.defeated-figure {
+  display: inline-block;
+  width: 104px;
+  height: auto;
+  transform: rotate(178deg);
+  filter: grayscale(0.45) brightness(0.72);
+  opacity: 0.9;
+  /* アリーナと同じ理由で screen 合成。ここは半透明のオーバーレイ上だが、
+     brightness(0.55) で潰れた黒背景は地色との差が出ないので違和感は出ない。 */
+  mix-blend-mode: screen;
+  -webkit-user-drag: none;
+  animation: defeatedTwitch 4.2s ease-in-out infinite;
+}
+/* 絵文字版のひっくり返った敵。回転とピクピクは共通、色落ちだけ控えめにする
+   （絵文字は元から面積が小さく、画像と同じだけ落とすと見えなくなる）。 */
+.defeated-emoji {
+  font-size: 56px;
+  line-height: 1;
+  transform: rotate(178deg);
+  filter: grayscale(0.4) brightness(0.85);
+  opacity: 0.9;
+  animation: defeatedTwitch 4.2s ease-in-out infinite;
+}
+@keyframes defeatedTwitch {
+  0%, 100%   { transform: rotate(178deg) translateY(0); }
+  3%         { transform: rotate(188deg) translateY(-2px); }
+  6%         { transform: rotate(168deg) translateY(2px); }
+  9%         { transform: rotate(180deg) translateY(0); }
+  /* ── 長い静止 ── */
+  48%        { transform: rotate(178deg) translateY(0); }
+  51%        { transform: rotate(174deg) translateY(-1px); }
+  53%        { transform: rotate(184deg) translateY(1px); }
+  56%        { transform: rotate(178deg) translateY(0); }
+}
+
+/* 見た目の切り替えボタン（メニュー下部）。選択中だけ地と文字を起こす。 */
+.art-choice {
+  color: #a1a1aa;
+}
+.art-choice:hover {
+  color: #e4e4e7;
+}
+.art-choice[aria-pressed='true'] {
+  background: rgba(52, 211, 153, 0.12);
+  color: #6ee7b7;
+}
+
+/* 戻るボタンの「武装解除」：撃破画面が出た直後の数百 msは押せない（連打の誤タップ防止） */
+#backBtn.arming {
+  pointer-events: none;
+  opacity: 0.35;
+  transform: translateY(6px);
+}
+
+/* 攻撃力ランプ中：攻撃パネルが静的に発光（連続アニメは置かず再描画コストを抑える） */
+#atkPanel {
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+#atkPanel.powering {
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.35);
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+/* アイテム取得時のバフ演出：攻撃パネルが一瞬強くエメラルド発光（文字は出さない） */
+#atkPanel.buffed {
+  animation: buffFlash 0.6s ease-out;
+}
+@keyframes buffFlash {
+  0% { box-shadow: 0 0 6px rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.4); }
+  25% {
+    box-shadow: 0 0 30px rgba(52, 211, 153, 0.9);
+    border-color: rgba(110, 231, 183, 1);
+    transform: scale(1.015);
+  }
+  100% { box-shadow: 0 0 14px rgba(52, 211, 153, 0.35); border-color: rgba(52, 211, 153, 0.5); }
+}
+
+/* ヒット時の振動＋白フラッシュ（translate は transform と独立なので --hit のリコイルと干渉しない） */
+.enemy-figure.hit-vibe {
+  animation: enemyHitVibe 0.15s ease-out, enemyHitFlash 0.25s ease-out;
+}
+@keyframes enemyHitVibe {
+  0%   { translate: 0 0; }
+  25%  { translate: -6px -3px; }
+  50%  { translate: 6px 4px; }
+  75%  { translate: -4px 2px; }
+  100% { translate: 0 0; }
+}
+@keyframes enemyHitFlash {
+  0%   { filter: brightness(3) saturate(0.5); }
+  40%  { filter: brightness(1.8); }
+  100% { filter: brightness(1); }
+}
+
+/* 命数のルビ（読み仮名）：ゲーム内の命数表示に付加する */
+ruby {
+  ruby-align: center;
+}
+ruby rt {
+  font-size: 0.5em;
+  opacity: 0.6;
+}
+
+/* アイテム取得時の軽い画面シェイク */
+.shake {
+  animation: shake 0.3s ease-in-out;
+}
+@keyframes shake {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.01); }
+}
