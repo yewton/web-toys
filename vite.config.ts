@@ -3,6 +3,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => ({
   base: process.env.VITE_BASE_PATH ?? (mode === 'production' ? '/web-toys/' : '/'),
+  // 開発サーバーを LAN・トンネル越しに開くための任意設定（未設定なら vite の既定 = localhost のみ）。
+  // 例: VITE_DEV_HOST=0.0.0.0 VITE_ALLOWED_HOSTS=example.trycloudflare.com npm run dev
+  server: {
+    host: process.env.VITE_DEV_HOST,
+    allowedHosts: process.env.VITE_ALLOWED_HOSTS?.split(','),
+  },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
