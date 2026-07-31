@@ -1,6 +1,6 @@
 import { BigNum } from './bignum';
 import { difficultyConfigs, difficultyOrder, type Difficulty } from './config';
-import { defaultEnemy, enemyById, randomEnemy, randomItem, spriteUrl } from './sprites';
+import { defaultEnemy, enemyById, items, randomEnemy, randomItem, spriteUrl } from './sprites';
 import { formatNumber, formatTime, addRuby, kanjiUnits, joUnits } from './format';
 import { state, hasSavedGameForDiff } from './state';
 
@@ -66,7 +66,20 @@ export function setupUI(cb: UICallbacks): void {
   bindAttack(enemyEl, cb);
   bindItem(itemEl, cb);
 
+  preloadItemSprites();
   renderScreen();
+}
+
+/**
+ * アイテム画像を先読みしておく。取得のたびにランダムで切り替わるので、その場で
+ * 読み始めると setSprite の待ちがそのまま出現の遅れとして見える。5 枚あわせて
+ * 30KB 程度なので、まとめて温めておく方が安い。
+ * 敵は 1 プレイに 1 体しか使わず 10 枚で 500KB を超えるので先読みしない。
+ */
+function preloadItemSprites(): void {
+  for (const item of items) {
+    new Image().src = spriteUrl('items', item.id);
+  }
 }
 
 function buildMenu(cb: UICallbacks): void {
@@ -295,8 +308,7 @@ export function markStatsDirty(): void {
 
 export function showItemAt(top: string, left: string): void {
   const item = randomItem();
-  itemImgEl.src = spriteUrl('items', item.id);
-  itemImgEl.alt = item.label;
+  setSprite(itemImgEl, spriteUrl('items', item.id), item.label);
   itemEl.style.top = top;
   itemEl.style.left = left;
   itemEl.classList.remove('hidden');
@@ -329,15 +341,49 @@ export function setHardening(level: number): void {
   enemyEl.style.setProperty('--harden', Math.max(0, Math.min(1, level)).toFixed(2));
 }
 
+/**
+ * スプライト画像を差し替える。
+ *
+ * `<img>` は src を変えても新しい画像が読み終わるまで前の画像を描き続ける。そのまま
+ * 差し替えると「一つ前の敵・アイテム」が見えてしまうので、次の 2 つで塞いでいる。
+ *
+ * 1. 表示中の `<img>` には触れず、切り離した Image で先に読み込む。完了してから
+ *    src を差し替えるので、差し替えた瞬間にはもうキャッシュに乗っている。
+ * 2. その待ち時間は `sprite-loading` で隠す（前の画像が見えているのはこの間）。
+ *
+ * `img.decode()` を使わないのは、差し替えの時点で対象が `display:none` の中に
+ * いることがある（`startGame` はゲーム画面を表示する前に敵を決める）ためで、
+ * その状態での decode() の決着の仕方はブラウザによって異なる。切り離した Image の
+ * load イベントは DOM にも表示状態にも依存しない。
+ */
+function setSprite(img: HTMLImageElement, url: string, alt: string): void {
+  // 属性値で比較する（img.src は絶対 URL に正規化されるため url と直接は一致しない）
+  if (img.getAttribute('src') === url) return;
+  img.classList.add('sprite-loading');
+  img.dataset.pendingSrc = url;
+
+  const apply = (): void => {
+    // 待っている間にさらに差し替わっていたら、表示を戻すのは後発の呼び出しの仕事
+    if (img.dataset.pendingSrc !== url) return;
+    delete img.dataset.pendingSrc;
+    img.src = url;
+    img.alt = alt;
+    img.classList.remove('sprite-loading');
+  };
+
+  const loader = new Image();
+  loader.onload = apply;
+  // 読み込み失敗でも隠したままにはしない（alt が出る方がまだ手掛かりになる）
+  loader.onerror = apply;
+  loader.src = url;
+}
+
 /** state.enemyId の画像をアリーナと結果画面の両方へ反映する。src が同じなら何もしない。 */
 function applyEnemyVisual(): void {
   const enemy = enemyById(state.enemyId) ?? defaultEnemy;
   const url = spriteUrl('enemies', enemy.id);
   for (const img of [enemyImgEl, resultEnemyEl]) {
-    // 属性値で比較する（img.src は絶対 URL に正規化されるため url と直接は一致しない）
-    if (img.getAttribute('src') === url) continue;
-    img.src = url;
-    img.alt = enemy.label;
+    setSprite(img, url, enemy.label);
   }
 }
 

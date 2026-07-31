@@ -69,6 +69,22 @@ body {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
+/* 差し替え中のスプライト（ui.ts の setSprite が付け外しする）。
+   <img> は src を変えても新しい画像のデコードが済むまで前の画像を描き続けるので、
+   その間だけ隠して「一つ前の敵・アイテム」が見えないようにする。
+   枠を動かさないよう visibility ではなく opacity で消し、現れるときだけ短く
+   フェードさせて、読み込み待ちが演出に見えるようにしている。
+   セレクタを img 付きにしているのは、.defeated-figure など opacity を持つ
+   単一クラスの指定に後勝ちで打ち勝つため。 */
+img.sprite-loading {
+  opacity: 0;
+}
+.enemy-sprite,
+.item-sprite,
+.defeated-figure {
+  transition: opacity 180ms ease-out;
+}
+
 /* --- 敵と硬化演出 --- */
 /* 注意: transform / opacity は --harden が変わったとき（クリック時）だけ更新する。
    連続アニメは置かない（モバイルでの再描画コストを避けるため）。 */
