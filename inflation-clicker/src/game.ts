@@ -37,7 +37,7 @@ import {
   setHardening,
   setEnemyHit,
   triggerEnemyHit,
-  setRandomEnemyEmoji,
+  setRandomEnemy,
   playPowerUp,
   playDefeat,
   showItemAt,
@@ -299,7 +299,7 @@ function startGame(diff: Difficulty): void {
   gauge = makeGauge(difficultyConfigs[diff].hp.e);
   clearParticles();
   resetTransientFx();
-  setRandomEnemyEmoji();
+  setRandomEnemy();
   playSeconds = 0;
   lastSaveAt = performance.now();
   state.screen = 'playing';

@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 describe('save / loadSaveForDiff round-trip', () => {
-  it('persists and restores all gameplay fields (incl. enemyEmoji)', () => {
+  it('persists and restores all gameplay fields (incl. enemyId)', () => {
     state.screen = 'playing';
     state.atk = new BigNum(3, 120);
     state.atkTargetE = 130;
@@ -51,12 +51,12 @@ describe('save / loadSaveForDiff round-trip', () => {
     state.elapsedTime = 321;
     state.totalClicks = 99;
     state.maxHit = new BigNum(8, 119);
-    state.enemyEmoji = '🐉';
+    state.enemyId = 'dragon';
     save();
 
     // 別の状態に上書きしてから読み戻す
     resetForDifficulty('muryotaisu');
-    state.enemyEmoji = '🧌';
+    state.enemyId = 'troll';
     expect(loadSaveForDiff('mabara')).toBe(true);
 
     expect(state.screen).toBe('playing');
@@ -71,7 +71,7 @@ describe('save / loadSaveForDiff round-trip', () => {
     expect(state.elapsedTime).toBe(321);
     expect(state.totalClicks).toBe(99);
     expect(state.maxHit.cmp(new BigNum(8, 119))).toBe(0);
-    expect(state.enemyEmoji).toBe('🐉');
+    expect(state.enemyId).toBe('dragon');
   });
 
   it('writes to a per-difficulty key', () => {
@@ -131,16 +131,32 @@ describe('loadSaveForDiff — guards', () => {
         difficulty: 'mabara',
         maxHp: { m: 1, e: 896 },
         atk: { m: 1, e: 0 },
-        // atkTargetE / damageE / itemsCollected / maxHit / enemyEmoji を省略
+        // atkTargetE / damageE / itemsCollected / maxHit / enemyId を省略
       }),
     );
-    state.enemyEmoji = '🦖';
+    state.enemyId = 'trex';
     expect(loadSaveForDiff('mabara')).toBe(true);
     expect(state.atkTargetE).toBe(state.atk.e); // atk.e にフォールバック
     expect(state.damageE).toBe(0);
     expect(state.itemsCollected).toBe(0);
     expect(state.maxHit.isZero()).toBe(true);
-    expect(state.enemyEmoji).toBe('🦖'); // 省略時は既存の絵文字を保持
+    expect(state.enemyId).toBe('trex'); // 省略時は既存の敵を保持
+  });
+
+  it('ignores an enemyId that is no longer in the roster', () => {
+    storage.setItem(
+      KEY('mabara'),
+      JSON.stringify({
+        screen: 'playing',
+        difficulty: 'mabara',
+        maxHp: { m: 1, e: 896 },
+        atk: { m: 1, e: 0 },
+        enemyId: 'kraken', // 存在しない敵
+      }),
+    );
+    state.enemyId = 'trex';
+    expect(loadSaveForDiff('mabara')).toBe(true);
+    expect(state.enemyId).toBe('trex');
   });
 });
 

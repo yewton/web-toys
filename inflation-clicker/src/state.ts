@@ -1,5 +1,6 @@
 import { BigNum } from './bignum';
 import { difficultyConfigs, type Difficulty } from './config';
+import { defaultEnemy, enemyById } from './sprites';
 
 export type Screen = 'menu' | 'playing' | 'cleared';
 
@@ -33,8 +34,8 @@ export interface GameState {
   totalClicks: number;
   /** 単発で出した最大ダメージ（リザルト表示用）。`m × 10^e`。 */
   maxHit: BigNum;
-  /** 現在の敵絵文字。セーブ/ロード時に復元する。 */
-  enemyEmoji: string;
+  /** 現在の敵の id（sprites.ts）。セーブ/ロード時に復元する。 */
+  enemyId: string;
 }
 
 export const state: GameState = {
@@ -51,7 +52,7 @@ export const state: GameState = {
   elapsedTime: 0,
   totalClicks: 0,
   maxHit: new BigNum(0, 0),
-  enemyEmoji: '🧌',
+  enemyId: defaultEnemy.id,
 };
 
 /** 難易度を選んで新規ゲーム用に状態を初期化する。 */
@@ -95,7 +96,7 @@ interface SaveData {
   elapsedTime: number;
   totalClicks: number;
   maxHit: SerializedBig;
-  enemyEmoji: string;
+  enemyId: string;
 }
 
 const ser = (n: BigNum): SerializedBig => ({ m: n.m, e: n.e });
@@ -119,7 +120,7 @@ export function save(): void {
       elapsedTime: state.elapsedTime,
       totalClicks: state.totalClicks,
       maxHit: ser(state.maxHit),
-      enemyEmoji: state.enemyEmoji,
+      enemyId: state.enemyId,
     };
     localStorage.setItem(saveKeyFor(state.difficulty), JSON.stringify(data));
   } catch {
@@ -162,7 +163,8 @@ export function loadSaveForDiff(diff: Difficulty): boolean {
     state.elapsedTime = d.elapsedTime ?? 0;
     state.totalClicks = d.totalClicks ?? 0;
     state.maxHit = d.maxHit ? deser(d.maxHit) : new BigNum(0, 0);
-    if (d.enemyEmoji) state.enemyEmoji = d.enemyEmoji;
+    // 未知の id（敵の入れ替え後の古いセーブ）は無視し、直前に選ばれている敵のままにする
+    if (d.enemyId && enemyById(d.enemyId)) state.enemyId = d.enemyId;
     return true;
   } catch {
     return false;

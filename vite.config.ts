@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
       manifest: false,
       injectRegister: 'inline',
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,webp}'],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
       },

@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+:root {
+  /* ページの地色。敵スプライトは「この色と同じ黒を背景に描かれた絵」を screen 合成して
+     背景を消す（.enemy-sprite 参照）ので、#arena の背景と必ず同じ値であること。 */
+  --page-bg: #0a0a0b;
+}
+
 html,
 body {
   margin: 0;
@@ -7,7 +13,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #0a0a0b;
+  background-color: var(--page-bg);
   -webkit-tap-highlight-color: transparent;
   /* 連打をダブルタップズームと誤認させない（メニューのスクロールは許可） */
   touch-action: manipulation;
@@ -16,6 +22,10 @@ body {
 /* 連打ゾーン（敵・アイテム）はジェスチャーを一切受け付けない＝ズーム暴発を防ぐ */
 #arena {
   touch-action: none;
+  /* isolation + 不透明な地色で、敵スプライトの screen 合成先をこの要素に固定する。
+     どちらか一方でも欠けると合成先が透明扱いになり、背景の黒が四角く残る。 */
+  isolation: isolate;
+  background-color: var(--page-bg);
 }
 
 /* ダメージ数値を描くフルスクリーンキャンバス（最前面・クリック透過） */
@@ -41,23 +51,67 @@ body {
 }
 
 /* --- 敵と硬化演出 --- */
-/* 注意: text-shadow / transform は --harden が変わったとき（クリック時）だけ更新する。
+/* 注意: transform / opacity は --harden が変わったとき（クリック時）だけ更新する。
    連続アニメは置かない（モバイルでの再描画コストを避けるため）。 */
 .enemy-figure {
   --harden: 0;
   --hit: 0;
   position: relative;
   cursor: pointer;
-  transition: text-shadow 0.2s ease-out;
+  /* 敵の表示サイズ。アリーナの高さは「画面高 − ヘッダ − フッタ」なので dvh 側を強めに絞る。
+     リング(::after)が 126% まで広がるぶんの余白もここで見込んでいる。 */
+  width: min(60vw, 42dvh, 380px);
+  /* 原画は純黒の背景に発光するキャラクター。地色 (--page-bg) と screen 合成すると
+     背景の黒はちょうど地色に一致して消え、発光だけがページに加算される。
+     合成先を固定するのは #arena 側の isolation: isolate。 */
+  mix-blend-mode: screen;
   /* ヒットのリコイル（縮み＋傾き）は硬いほど弱くなる＝硬化を体感させる */
   transform: scale(calc(1 + var(--harden) * 0.1 - var(--hit) * 0.1 * (1 - var(--harden) * 0.8)))
     rotate(calc(var(--hit) * -3deg * (1 - var(--harden) * 0.8)));
-  /* 削れるほど水色のシェル光が強まる（静的） */
-  text-shadow:
-    0 0 calc(6px + var(--harden) * 16px) rgba(125, 211, 252, calc(var(--harden) * 0.8)),
-    0 0 calc(2px + var(--harden) * 6px) rgba(255, 255, 255, calc(var(--harden) * 0.5));
 }
-/* 結晶シェル：硬化度に応じて二重のエネルギーリングが濃く現れる（文字に頼らず硬さを示す） */
+.enemy-sprite {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+}
+/* 硬化オーラ：削れるほど水色の光がキャラ本体に乗る。スプライトが不透明なので
+   「下に敷く」ことができず、上へ重ねる。
+   合成は color-dodge。screen だと黒の背景まで持ち上がって灰色の円盤が浮くが、
+   color-dodge は黒を黒のまま残すのでキャラの発光部だけが焼き込まれる。
+   グラデーションは closest-side でボックスの辺にちょうど alpha 0 で着地させ、
+   スプライト境界に段差を作らない。 */
+.enemy-aura {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: var(--harden);
+  transition: opacity 0.2s ease-out;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(125, 211, 252, 0.3) 0%,
+    rgba(125, 211, 252, 0.17) 48%,
+    rgba(125, 211, 252, 0.05) 78%,
+    rgba(125, 211, 252, 0) 100%
+  );
+}
+/* --- 強化アイテム --- */
+/* アイテムは敵の真上にも出る（アリーナのどこにでも出るうえ、敵は狭い画面ではほぼ全高を占める）。
+   敵と同じ screen 合成にすると光が加算されて敵に溶け、拾えることに気づけない。
+   そこでアイテムは合成せず不透明のまま描き、四角い縁だけを円形マスクでぼかす。
+   原画の背景の黒は地色との差が 4/255 しかないので、ぼかした縁は背景の上では見えない。
+   一方、敵の上では暗い円が穴のように抜けて、拾える物がはっきり浮かび上がる。 */
+.item-sprite {
+  display: block;
+  width: 142px;
+  height: auto;
+  /* 絵の実体は変換時にフレームの 70% へ揃えてあるので、その外側だけをフェードさせる */
+  mask-image: radial-gradient(circle closest-side, #000 72%, transparent 100%);
+  -webkit-user-drag: none;
+}
+
+/* 結晶シェル：硬化度に応じて二重のエネルギーリングが濃く現れる（数値に頼らず硬さを示す） */
 .enemy-figure::before,
 .enemy-figure::after {
   content: '';
@@ -70,8 +124,8 @@ body {
   pointer-events: none;
 }
 .enemy-figure::before {
-  width: 1em;
-  height: 1em;
+  width: 104%;
+  height: 104%;
   border-width: 3px;
   transform: translate(-50%, -50%);
   opacity: var(--harden);
@@ -80,8 +134,8 @@ body {
     inset 0 0 14px rgba(125, 243, 255, 0.45);
 }
 .enemy-figure::after {
-  width: 1.25em;
-  height: 1.25em;
+  width: 126%;
+  height: 126%;
   border-width: 2px;
   border-color: rgba(180, 250, 255, 0.7);
   transform: translate(-50%, -50%);
@@ -171,9 +225,15 @@ body {
 /* 結果画面に置く「遠くでひっくり返ってピクピクしてる敵」。たまにだけ痙攣する。 */
 .defeated-figure {
   display: inline-block;
+  width: 104px;
+  height: auto;
   transform: rotate(178deg);
-  filter: grayscale(0.55) brightness(0.55);
-  opacity: 0.88;
+  filter: grayscale(0.45) brightness(0.72);
+  opacity: 0.9;
+  /* アリーナと同じ理由で screen 合成。ここは半透明のオーバーレイ上だが、
+     brightness(0.55) で潰れた黒背景は地色との差が出ないので違和感は出ない。 */
+  mix-blend-mode: screen;
+  -webkit-user-drag: none;
   animation: defeatedTwitch 4.2s ease-in-out infinite;
 }
 @keyframes defeatedTwitch {

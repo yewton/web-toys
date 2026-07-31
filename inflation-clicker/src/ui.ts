@@ -1,5 +1,6 @@
 import { BigNum } from './bignum';
 import { difficultyConfigs, difficultyOrder, type Difficulty } from './config';
+import { defaultEnemy, enemyById, randomEnemy, randomItem, spriteUrl } from './sprites';
 import { formatNumber, formatTime, addRuby, kanjiUnits, joUnits } from './format';
 import { state, hasSavedGameForDiff } from './state';
 
@@ -16,7 +17,10 @@ let gameScreen!: HTMLElement;
 let clearedOverlay!: HTMLElement;
 let meisuuScreen!: HTMLElement;
 let itemEl!: HTMLElement;
+let itemImgEl!: HTMLImageElement;
 let enemyEl!: HTMLElement;
+let enemyImgEl!: HTMLImageElement;
+let resultEnemyEl!: HTMLImageElement;
 let atkPanel!: HTMLElement;
 let saveStatusEl!: HTMLElement;
 let killFlash!: HTMLElement;
@@ -42,7 +46,10 @@ export function setupUI(cb: UICallbacks): void {
   gameScreen = $('gameScreen');
   clearedOverlay = $('clearedOverlay');
   itemEl = $('item');
+  itemImgEl = $('itemImg') as HTMLImageElement;
   enemyEl = $('enemy');
+  enemyImgEl = $('enemyImg') as HTMLImageElement;
+  resultEnemyEl = $('resultEnemy') as HTMLImageElement;
   atkPanel = $('atkPanel');
   saveStatusEl = $('saveStatus');
   killFlash = $('killFlash');
@@ -168,7 +175,7 @@ export function renderScreen(): void {
   }
   if (state.screen !== 'menu') {
     $('diffName').textContent = difficultyConfigs[state.difficulty].name;
-    enemyEl.textContent = state.enemyEmoji;
+    applyEnemyVisual();
   }
   // 撃破演出の名残をリセット（新規ゲーム/タイトルへ戻ったとき）
   if (state.screen !== 'cleared') {
@@ -200,9 +207,6 @@ function fillResult(): void {
   const cfg = difficultyConfigs[state.difficulty];
   const courseEl = document.getElementById('clearedCourse');
   if (courseEl) courseEl.textContent = cfg.name;
-
-  const resultEnemyEl = document.getElementById('resultEnemy');
-  if (resultEnemyEl) resultEnemyEl.textContent = enemyEl.textContent;
 
   $('clearedTime').textContent = formatTime(state.elapsedTime);
 
@@ -289,11 +293,10 @@ export function markStatsDirty(): void {
   lastElapsed = -1;
 }
 
-const ITEM_EMOJIS = ['🍣', '🍖', '🍙', '🍯', '🧉', '🍅', '🍄', '🍗', '🍢', '🍡'];
-
 export function showItemAt(top: string, left: string): void {
-  const span = itemEl.querySelector('span');
-  if (span) span.textContent = ITEM_EMOJIS[Math.floor(Math.random() * ITEM_EMOJIS.length)];
+  const item = randomItem();
+  itemImgEl.src = spriteUrl('items', item.id);
+  itemImgEl.alt = item.label;
   itemEl.style.top = top;
   itemEl.style.left = left;
   itemEl.classList.remove('hidden');
@@ -326,11 +329,21 @@ export function setHardening(level: number): void {
   enemyEl.style.setProperty('--harden', Math.max(0, Math.min(1, level)).toFixed(2));
 }
 
-const ENEMY_EMOJIS = ['🧌', '🗿', '🦹', '🐉', '🦖', '🐊', '🦂', '🐦‍🔥'];
+/** state.enemyId の画像をアリーナと結果画面の両方へ反映する。src が同じなら何もしない。 */
+function applyEnemyVisual(): void {
+  const enemy = enemyById(state.enemyId) ?? defaultEnemy;
+  const url = spriteUrl('enemies', enemy.id);
+  for (const img of [enemyImgEl, resultEnemyEl]) {
+    // 属性値で比較する（img.src は絶対 URL に正規化されるため url と直接は一致しない）
+    if (img.getAttribute('src') === url) continue;
+    img.src = url;
+    img.alt = enemy.label;
+  }
+}
 
-export function setRandomEnemyEmoji(): void {
-  state.enemyEmoji = ENEMY_EMOJIS[Math.floor(Math.random() * ENEMY_EMOJIS.length)];
-  enemyEl.textContent = state.enemyEmoji;
+export function setRandomEnemy(): void {
+  state.enemyId = randomEnemy().id;
+  applyEnemyVisual();
 }
 
 /** ヒット時の敵リコイル量（0〜1）。transform のみ動かすので軽い。v=0 のとき振動クラスも除去。 */
