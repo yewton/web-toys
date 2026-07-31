@@ -16,6 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `index.html` | Landing page listing all apps |
 | `solitaire-cascade/` | Klondike Solitaire Victory Cascade |
 | `ants-nest-simulator/` | Ant Nest Simulator (pheromone-driven ant nest simulator) |
+| `inflation-clicker/` | Inflation Clicker (big-number clicker with a Kingdom-Hearts-style segmented HP gauge) |
 
 ## Commands
 
