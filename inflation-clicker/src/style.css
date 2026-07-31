@@ -28,6 +28,25 @@ body {
   background-color: var(--page-bg);
 }
 
+/* タイトル画面の背景。原画は「暗い虚空を昇る残り火」で、文字が乗る中央が最も暗くなる
+   ように描いてある。それでも可読性を生成物の明るさに委ねたくないので、暗いスクリムを
+   重ねて本文とのコントラストを確保する。
+   縦長の原画なので、横長のビューポートでは上下が切られる。下端に発光があるぶん
+   background-position を下寄せにして、切られても情景が残るようにしている。 */
+#menuScreen {
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(10, 10, 11, 0.62) 0%,
+      rgba(10, 10, 11, 0.42) 45%,
+      rgba(10, 10, 11, 0.72) 100%
+    ),
+    url('/inflation-clicker/images/title/bg.webp');
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+
 /* ダメージ数値を描くフルスクリーンキャンバス（最前面・クリック透過） */
 #fxCanvas {
   position: fixed;
