@@ -24,7 +24,15 @@
 
       <div id="difficultyList" class="mt-10 flex flex-col gap-3"></div>
 
-      <div class="mt-8 text-center">
+      <div class="mt-8 flex items-center justify-center gap-2 text-xs">
+        <span class="text-zinc-600">見た目</span>
+        <div class="inline-flex rounded-md border border-white/10 overflow-hidden">
+          <button id="artImageBtn" class="art-choice px-3 py-1.5 transition-colors">画像</button>
+          <button id="artEmojiBtn" class="art-choice px-3 py-1.5 border-l border-white/10 transition-colors">絵文字</button>
+        </div>
+      </div>
+
+      <div class="mt-4 text-center">
         <button id="meisuuBtn"
                 class="text-xs text-zinc-600 hover:text-zinc-400 transition-colors underline underline-offset-2">
           命数一覧
@@ -58,6 +66,7 @@
     <main id="arena" class="flex-1 min-h-0 relative flex items-center justify-center overflow-hidden cursor-pointer">
       <div id="enemy" class="enemy-figure">
         <img id="enemyImg" class="enemy-sprite" src="" alt="" draggable="false">
+        <span id="enemyEmoji" class="enemy-emoji" role="img" aria-label=""></span>
         <div class="enemy-aura" aria-hidden="true"></div>
       </div>
 
@@ -65,6 +74,7 @@
         <div class="relative flex items-center justify-center">
           <div class="absolute w-36 h-36 rounded-full bg-emerald-300/30 animate-ping"></div>
           <img id="itemImg" class="item-sprite z-10" src="" alt="" draggable="false">
+          <span id="itemEmoji" class="item-emoji z-10" role="img" aria-label=""></span>
         </div>
       </div>
     </main>
@@ -87,6 +97,7 @@
     <div class="my-auto w-full max-w-sm py-8">
       <div class="text-center">
         <img id="resultEnemy" class="defeated-figure mb-3 select-none" src="" alt="" draggable="false" aria-hidden="true">
+        <span id="resultEnemyEmoji" class="defeated-emoji mb-3 select-none" aria-hidden="true"></span>
         <div class="text-xs uppercase tracking-[0.3em] text-emerald-500/80">Defeated</div>
         <h2 class="mt-1 text-4xl font-bold tracking-tight text-zinc-50">撃破</h2>
         <div id="clearedCourse" class="mt-1 text-xs text-zinc-500"></div>

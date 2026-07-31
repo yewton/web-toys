@@ -94,8 +94,11 @@ img.sprite-loading {
   position: relative;
   cursor: pointer;
   /* 敵の表示サイズ。アリーナの高さは「画面高 − ヘッダ − フッタ」なので dvh 側を強めに絞る。
-     リング(::after)が 126% まで広がるぶんの余白もここで見込んでいる。 */
-  width: min(60vw, 42dvh, 380px);
+     リング(::after)が 126% まで広がるぶんの余白もここで見込んでいる。
+     絵文字表示のときも同じ枠を使う（枠が変わるとリングやオーラの位置も動くため）ので、
+     変数に切り出して .enemy-emoji の字面サイズをここから導く。 */
+  --enemy-size: min(60vw, 42dvh, 380px);
+  width: var(--enemy-size);
   /* 原画は純黒の背景に発光するキャラクター。地色 (--page-bg) と screen 合成すると
      背景の黒はちょうど地色に一致して消え、発光だけがページに加算される。
      合成先を固定するのは #arena 側の isolation: isolate。 */
@@ -109,6 +112,16 @@ img.sprite-loading {
   width: 100%;
   height: auto;
   -webkit-user-drag: none;
+}
+/* 絵文字表示。枠は画像と共通なので、字面が枠にほぼ収まる倍率を掛けて中央に置く。
+   1em の字面は実際の絵柄より一回り大きいので 0.78 で詰めている。 */
+.enemy-emoji {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  font-size: calc(var(--enemy-size) * 0.78);
+  line-height: 1;
 }
 /* 硬化オーラ：削れるほど水色の光がキャラ本体に乗る。スプライトが不透明なので
    「下に敷く」ことができず、上へ重ねる。
@@ -144,6 +157,53 @@ img.sprite-loading {
   /* 絵の実体は変換時にフレームの 70% へ揃えてあるので、その外側だけをフェードさせる */
   mask-image: radial-gradient(circle closest-side, #000 72%, transparent 100%);
   -webkit-user-drag: none;
+}
+/* 絵文字表示。画像の絵の実体（142px の 70% ≒ 100px）と見かけの大きさを揃える。
+   背景が無いので、敵に重なったときは発光の縁取りで拾えることを示す。 */
+.item-emoji {
+  display: block;
+  font-size: 100px;
+  line-height: 1;
+  filter: drop-shadow(0 0 14px rgba(52, 211, 153, 0.85));
+}
+
+/* 見た目の切り替え（settings.ts / ui.ts が body に付け外しする）。
+   画像と絵文字の両方を常に用意しておき、どちらを描くかはここだけで決める。 */
+.enemy-emoji,
+.item-emoji,
+.defeated-emoji {
+  display: none;
+}
+body.art-emoji .enemy-sprite,
+body.art-emoji .item-sprite,
+body.art-emoji .defeated-figure {
+  display: none;
+}
+body.art-emoji .enemy-emoji {
+  display: grid;
+}
+body.art-emoji .item-emoji {
+  display: block;
+}
+body.art-emoji .defeated-emoji {
+  display: inline-block;
+}
+/* 絵文字には黒背景が無いので、地色を消すための screen 合成は不要。
+   掛けたままだと暗い色の絵文字（🗿 など）が地色に溶けて薄くなる。 */
+body.art-emoji .enemy-figure {
+  mix-blend-mode: normal;
+}
+/* 硬化オーラは「不透明なスプライトに焼き込む」前提の重ねなので、透明な絵文字の上では
+   合成先が無く四角い板として浮いてしまう。絵文字は字の輪郭に沿った発光で硬さを示す。
+   drop-shadow ではなく text-shadow なのは、この字面サイズ（200px 超）でフィルタを
+   掛けると絵文字のビットマップがタイル状に破綻するため。 */
+body.art-emoji .enemy-aura {
+  display: none;
+}
+body.art-emoji .enemy-emoji {
+  text-shadow:
+    0 0 calc(6px + var(--harden) * 18px) rgba(125, 211, 252, calc(var(--harden) * 0.9)),
+    0 0 calc(2px + var(--harden) * 6px) rgba(255, 255, 255, calc(var(--harden) * 0.5));
 }
 
 /* 結晶シェル：硬化度に応じて二重のエネルギーリングが濃く現れる（数値に頼らず硬さを示す） */
@@ -271,6 +331,16 @@ img.sprite-loading {
   -webkit-user-drag: none;
   animation: defeatedTwitch 4.2s ease-in-out infinite;
 }
+/* 絵文字版のひっくり返った敵。回転とピクピクは共通、色落ちだけ控えめにする
+   （絵文字は元から面積が小さく、画像と同じだけ落とすと見えなくなる）。 */
+.defeated-emoji {
+  font-size: 56px;
+  line-height: 1;
+  transform: rotate(178deg);
+  filter: grayscale(0.4) brightness(0.85);
+  opacity: 0.9;
+  animation: defeatedTwitch 4.2s ease-in-out infinite;
+}
 @keyframes defeatedTwitch {
   0%, 100%   { transform: rotate(178deg) translateY(0); }
   3%         { transform: rotate(188deg) translateY(-2px); }
@@ -281,6 +351,18 @@ img.sprite-loading {
   51%        { transform: rotate(174deg) translateY(-1px); }
   53%        { transform: rotate(184deg) translateY(1px); }
   56%        { transform: rotate(178deg) translateY(0); }
+}
+
+/* 見た目の切り替えボタン（メニュー下部）。選択中だけ地と文字を起こす。 */
+.art-choice {
+  color: #a1a1aa;
+}
+.art-choice:hover {
+  color: #e4e4e7;
+}
+.art-choice[aria-pressed='true'] {
+  background: rgba(52, 211, 153, 0.12);
+  color: #6ee7b7;
 }
 
 /* 戻るボタンの「武装解除」：撃破画面が出た直後の数百 msは押せない（連打の誤タップ防止） */

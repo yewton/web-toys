@@ -1,7 +1,16 @@
 import { BigNum } from './bignum';
 import { difficultyConfigs, difficultyOrder, type Difficulty } from './config';
-import { defaultEnemy, enemyById, items, randomEnemy, randomItem, spriteUrl } from './sprites';
+import {
+  defaultEnemy,
+  enemyById,
+  items,
+  randomEnemy,
+  randomItem,
+  spriteUrl,
+  type Sprite,
+} from './sprites';
 import { formatNumber, formatTime, addRuby, kanjiUnits, joUnits } from './format';
+import { getArtStyle, setArtStyle, type ArtStyle } from './settings';
 import { state, hasSavedGameForDiff } from './state';
 
 export interface UICallbacks {
@@ -18,9 +27,12 @@ let clearedOverlay!: HTMLElement;
 let meisuuScreen!: HTMLElement;
 let itemEl!: HTMLElement;
 let itemImgEl!: HTMLImageElement;
+let itemEmojiEl!: HTMLElement;
 let enemyEl!: HTMLElement;
 let enemyImgEl!: HTMLImageElement;
+let enemyEmojiEl!: HTMLElement;
 let resultEnemyEl!: HTMLImageElement;
+let resultEnemyEmojiEl!: HTMLElement;
 let atkPanel!: HTMLElement;
 let saveStatusEl!: HTMLElement;
 let killFlash!: HTMLElement;
@@ -47,9 +59,12 @@ export function setupUI(cb: UICallbacks): void {
   clearedOverlay = $('clearedOverlay');
   itemEl = $('item');
   itemImgEl = $('itemImg') as HTMLImageElement;
+  itemEmojiEl = $('itemEmoji');
   enemyEl = $('enemy');
   enemyImgEl = $('enemyImg') as HTMLImageElement;
+  enemyEmojiEl = $('enemyEmoji');
   resultEnemyEl = $('resultEnemy') as HTMLImageElement;
+  resultEnemyEmojiEl = $('resultEnemyEmoji');
   atkPanel = $('atkPanel');
   saveStatusEl = $('saveStatus');
   killFlash = $('killFlash');
@@ -66,8 +81,33 @@ export function setupUI(cb: UICallbacks): void {
   bindAttack(enemyEl, cb);
   bindItem(itemEl, cb);
 
-  preloadItemSprites();
+  setupArtStyleToggle();
   renderScreen();
+}
+
+/** 見た目（画像／絵文字）の切り替え。設定は localStorage に残す。 */
+function setupArtStyleToggle(): void {
+  const imageBtn = $('artImageBtn') as HTMLButtonElement;
+  const emojiBtn = $('artEmojiBtn') as HTMLButtonElement;
+
+  const apply = (style: ArtStyle): void => {
+    document.body.classList.toggle('art-emoji', style === 'emoji');
+    imageBtn.setAttribute('aria-pressed', String(style === 'image'));
+    emojiBtn.setAttribute('aria-pressed', String(style === 'emoji'));
+    // 画像表示に戻したときは、その場で読み込みを始めておく
+    if (style === 'image') preloadItemSprites();
+  };
+
+  const choose = (style: ArtStyle): void => {
+    setArtStyle(style);
+    apply(style);
+    // 表示中の敵に即座に反映する（メニューからでも結果画面の敵絵が入れ替わる）
+    applyEnemyVisual();
+  };
+
+  imageBtn.addEventListener('click', () => choose('image'));
+  emojiBtn.addEventListener('click', () => choose('emoji'));
+  apply(getArtStyle());
 }
 
 /**
@@ -307,8 +347,7 @@ export function markStatsDirty(): void {
 }
 
 export function showItemAt(top: string, left: string): void {
-  const item = randomItem();
-  setSprite(itemImgEl, spriteUrl('items', item.id), item.label);
+  applySpriteVisual('items', randomItem(), itemImgEl, itemEmojiEl);
   itemEl.style.top = top;
   itemEl.style.left = left;
   itemEl.classList.remove('hidden');
@@ -378,13 +417,28 @@ function setSprite(img: HTMLImageElement, url: string, alt: string): void {
   loader.src = url;
 }
 
-/** state.enemyId の画像をアリーナと結果画面の両方へ反映する。src が同じなら何もしない。 */
+/**
+ * 敵・アイテムの見た目を要素へ反映する。
+ *
+ * 絵文字は常に書き込んでおき、どちらを見せるかは CSS（body.art-emoji）に任せる。
+ * 画像の読み込みは絵文字表示のときは行わない（見えないものを取りに行かない）。
+ */
+function applySpriteVisual(
+  kind: 'enemies' | 'items',
+  sprite: Sprite,
+  img: HTMLImageElement,
+  emojiEl: HTMLElement,
+): void {
+  emojiEl.textContent = sprite.emoji;
+  if (emojiEl.hasAttribute('aria-label')) emojiEl.setAttribute('aria-label', sprite.label);
+  if (getArtStyle() === 'image') setSprite(img, spriteUrl(kind, sprite.id), sprite.label);
+}
+
+/** state.enemyId の見た目をアリーナと結果画面の両方へ反映する。 */
 function applyEnemyVisual(): void {
   const enemy = enemyById(state.enemyId) ?? defaultEnemy;
-  const url = spriteUrl('enemies', enemy.id);
-  for (const img of [enemyImgEl, resultEnemyEl]) {
-    setSprite(img, url, enemy.label);
-  }
+  applySpriteVisual('enemies', enemy, enemyImgEl, enemyEmojiEl);
+  applySpriteVisual('enemies', enemy, resultEnemyEl, resultEnemyEmojiEl);
 }
 
 export function setRandomEnemy(): void {
