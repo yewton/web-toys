@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => ({
@@ -35,6 +35,10 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'node',
     include: ['**/src/__tests__/**/*.test.ts'],
+    // git worktree は .claude/worktrees/ 配下に作られる（checkout-pr-worktree などが使う）。
+    // そこにはリポジトリ全体の複製が入るので、除外しないと include が他ブランチのテストまで
+    // 拾い、同じスイートが worktree の数だけ重複実行される。
+    exclude: [...configDefaults.exclude, '**/.claude/**'],
     reporters: ['default', 'junit'],
     outputFile: { junit: 'test-results/junit.xml' },
     coverage: {
