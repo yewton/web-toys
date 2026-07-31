@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2,webp}'],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
+        // 新しい SW に開いているページを掌握させる。これが無いと skipWaiting で
+        // 活性化しても既存のページは古い SW に紐づいたままで、全タブを閉じるまで
+        // 古い資産が配られ続ける。ページ側の再読み込み契機 (pwa.ts) もこれが前提。
+        clientsClaim: true,
       },
     }),
   ],
