@@ -193,17 +193,27 @@ body.art-emoji .defeated-emoji {
 body.art-emoji .enemy-figure {
   mix-blend-mode: normal;
 }
-/* 硬化オーラは「不透明なスプライトに焼き込む」前提の重ねなので、透明な絵文字の上では
-   合成先が無く四角い板として浮いてしまう。絵文字は字の輪郭に沿った発光で硬さを示す。
-   drop-shadow ではなく text-shadow なのは、この字面サイズ（200px 超）でフィルタを
-   掛けると絵文字のビットマップがタイル状に破綻するため。 */
+/* 絵文字の硬化表現は「塗り直しの要らないもの」だけで作る。
+   200px 超のカラー絵文字はビットマップなので、text-shadow のぼかしや filter を
+   掛けると 1 回の塗りが高くつく。しかもクリックのたびに --hit が 20 段階動いて
+   transform が変わるため、その都度ぼかし直しが走り、連打で描画が追いつかなくなる
+   （Firefox モバイルで確認。<img> はテクスチャの拡縮で済むので画像モードでは出ない）。
+   そこでオーラは絵文字の背面に置いた radial-gradient にし、--harden では opacity
+   だけを動かす。合成器で処理できるので塗り直しが発生しない。 */
 body.art-emoji .enemy-aura {
-  display: none;
+  mix-blend-mode: normal;
+  z-index: -1;
+  background: radial-gradient(
+    circle closest-side at 50% 50%,
+    rgba(125, 211, 252, 0.5) 0%,
+    rgba(125, 211, 252, 0.22) 45%,
+    rgba(125, 211, 252, 0) 100%
+  );
 }
-body.art-emoji .enemy-emoji {
-  text-shadow:
-    0 0 calc(6px + var(--harden) * 18px) rgba(125, 211, 252, calc(var(--harden) * 0.9)),
-    0 0 calc(2px + var(--harden) * 6px) rgba(255, 255, 255, calc(var(--harden) * 0.5));
+/* 同じ理由でヒット時の白フラッシュ（filter: brightness）を外す。1 クリックにつき
+   十数フレーム、絵文字全体を塗り直すことになるため。振動（translate）だけ残す。 */
+body.art-emoji .enemy-figure.hit-vibe {
+  animation: enemyHitVibe 0.15s ease-out;
 }
 
 /* 結晶シェル：硬化度に応じて二重のエネルギーリングが濃く現れる（数値に頼らず硬さを示す） */
